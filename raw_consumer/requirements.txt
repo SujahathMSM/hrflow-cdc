@@ -1,0 +1,9 @@
+aiokafka==0.13.0
+annotated-types==0.7.0
+async-timeout==5.0.1
+asyncpg==0.31.0
+packaging==25.0
+pydantic==2.11.7
+pydantic-core==2.33.2
+typing-extensions==4.14.1
+typing-inspection==0.4.1

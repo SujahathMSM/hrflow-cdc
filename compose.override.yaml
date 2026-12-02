@@ -1,0 +1,38 @@
+services:
+  connect:
+    environment:
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      CONNECT_CONFIG_PROVIDERS_ENV_PARAM_ALLOWLIST_PATTERN: DEBEZIUM_MYSQL_PASSWORD
+      DEBEZIUM_MYSQL_PASSWORD: ${DEBEZIUM_MYSQL_PASSWORD:?Run bash infra/debezium/register-mysql.sh}
+
+  raw-init:
+    image: postgres:17.9
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./infra/postgres/001_raw.sql:/init/001_raw.sql:ro
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", "/init/001_raw.sql"]
+
+  raw-consumer:
+    build: ./raw_consumer
+    init: true
+    restart: on-failure
+    depends_on:
+      kafka:
+        condition: service_healthy
+      raw-init:
+        condition: service_completed_successfully
+    environment:
+      RAW_KAFKA_GROUP_ID: ${RAW_KAFKA_GROUP_ID:-hrflow-raw-v1}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
