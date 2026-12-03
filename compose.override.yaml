@@ -36,3 +36,21 @@ services:
       PGDATABASE: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
       PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+  warehouse-elt:
+    image: postgres:17.9
+    init: true
+    restart: on-failure
+    stop_grace_period: 20s
+    depends_on:
+      raw-init:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./infra/postgres:/warehouse:ro
+    entrypoint: ["sh", "/warehouse/run-warehouse.sh"]
+    command: ["loop"]

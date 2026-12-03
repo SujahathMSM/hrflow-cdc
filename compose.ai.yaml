@@ -1,0 +1,53 @@
+x-model-env: &model-env
+  LLM_BASE_URL: ${LLM_BASE_URL:-https://api.meta.ai/v1}
+  LLM_MODEL: ${LLM_MODEL:-muse-spark-1.3}
+  LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY in .env}
+
+x-postgres-env: &postgres-env
+  PGHOST: postgres
+  PGDATABASE: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+
+services:
+  ai-init:
+    image: postgres:17.9
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *postgres-env
+      PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      AI_READER_PASSWORD: ${AI_READER_PASSWORD:?Set AI_READER_PASSWORD in .env}
+    volumes:
+      - ./infra/postgres/005_ai.sql:/init/005_ai.sql:ro
+    command: ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", "/init/005_ai.sql"]
+
+  api:
+    build: ./ai_service
+    image: hrflow-cdc-ai:phase5
+    depends_on:
+      ai-init:
+        condition: service_completed_successfully
+    environment:
+      <<: [*postgres-env, *model-env]
+      PGUSER: hrflow_reader
+      PGPASSWORD: ${AI_READER_PASSWORD:?Set AI_READER_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${AI_API_PORT:-8001}:8000"
+
+  ai-leave:
+    profiles: ["ai-worker"]
+    build: ./ai_service
+    image: hrflow-cdc-ai:phase5
+    init: true
+    depends_on:
+      kafka:
+        condition: service_healthy
+      ai-init:
+        condition: service_completed_successfully
+    environment:
+      <<: [*postgres-env, *model-env]
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    command: ["python", "-u", "leave_worker.py"]
