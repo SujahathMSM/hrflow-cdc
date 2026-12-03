@@ -1,0 +1,9 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["raw_consumer", "ai_service"]
+markers = [
+    "integration: requires Docker and starts a temporary PostgreSQL container",
+]
+
+[tool.ruff]
+target-version = "py312"
